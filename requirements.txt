@@ -1,0 +1,10 @@
+myhdl>=0.11
+numpy
+matplotlib
+pytest
+# trening (scripts/train_snn.py)
+torch
+torchvision
+snntorch
+# opcjonalnie: szacunek zasobów bez Vivado (scripts/synth_report.py)
+yowasp-yosys

@@ -1,0 +1,5 @@
+konfiguracja: P1=8, P2=10, IW=32, event=True, leak=shift, T=25
+zgodność bit w bit: 40/40
+dokładność: sprzęt 38/40, model int 38/40
+takty obliczeń na obraz: śr. 46140 (min 24334, max 87389)
+czas symulacji: 577.0 s

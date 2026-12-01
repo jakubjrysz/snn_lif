@@ -1,0 +1,4 @@
+__pycache__/
+.pytest_cache/
+data/MNIST/
+hdl_out/synth/
