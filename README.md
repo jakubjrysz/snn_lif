@@ -157,14 +157,3 @@ timingiem w Vivado). Dokładność float po treningu: 93,6%.
 Wagi to 784·128 B ≈ 100 KB ≈ 22 BRAM36 (Z-7020 ma 140). Upływ przez przesunięcie
 usuwa wszystkie DSP. LUT-y i timing trzeba wziąć z Vivado: yosys w tym środowisku
 nie mapował do LUT, a w `wyniki/synth.md` jest tylko liczba bramek generycznych.
-
-## Co zostało do zrobienia u ciebie
-
-1. `python scripts/train_snn.py` na pełnym MNIST, potem `pytest`, `test_net.py`, `sweep.py`.
-2. Vivado: synteza `hdl_out/*.v` (LUT, timing, f_max). Opcjonalnie symulacja Verilogu
-   (Vivado sim / iverilog) z tymi samymi wektorami co w `test_net.py`.
-3. Prototyp (L07), np. PYNQ-Z2: kodowanie impulsami na ARM, transfer słów przez DMA/AXI,
-   odczyt liczników.
-4. Możliwe dalsze ulepszenia: potokowanie warstw (L2 liczy krok t, a L1 już t+1),
-   prefetch słowa wejściowego (−2 takty/słowo), koder impulsów LFSR w układzie,
-   wagi int4.
