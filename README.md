@@ -1,5 +1,7 @@
 # Temat 17 — Sieć impulsowa (SNN): warstwa neuronów LIF w MyHDL
 
+**Autor:** Jakub Rysz · przedmiot ESL, temat 17 · AGH, grudzień 2026
+
 Warstwa neuronów LIF (leaky integrate-and-fire) sterowana zdarzeniami. Impuls wejściowy
 dodaje wiersz wag do potencjałów, więc nie ma żadnych mnożeń. Na niej zbudowana jest cała
 sieć 784 → 128 → 10 dla MNIST zakodowanego impulsami. Projekt jest napisany w MyHDL,
