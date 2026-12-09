@@ -1,0 +1,4 @@
+zbiór: MNIST test (10000), obrazy 0..99, Verilog: snn_net_P8_ev_shift.v
+Verilog = model bit w bit: 100/100; takty = model taktów: 100/100
+dokładność Veriloga: 99/100; średnio 40886 taktów/obraz
+czas symulacji iverilog: 406 s

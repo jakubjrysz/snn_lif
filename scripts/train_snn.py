@@ -4,6 +4,8 @@ Użycie:
     python scripts/train_snn.py                     # pełny MNIST (torchvision), jeśli dostępny
     python scripts/train_snn.py --data npz          # zapasowo: data/mnist10k.npz (8000 trening / 2000 test)
     python scripts/train_snn.py --hidden 128 --steps 25 --leak-k 3 --epochs 2
+    python scripts/train_snn.py --epochs 5 --eval-each --out-dir wyniki/epoki
+        # porównanie epok: wagi i dokładność int8 po każdej epoce, tabela epoki.md
 
 Wynik: weights/snn_q.npz  (W1, W2 int8, TH1, TH2, meta)  +  weights/snn_float.pt
 """
@@ -25,6 +27,13 @@ from snn.ref_model import NetQ, LayerCfg, evaluate  # noqa: E402
 
 
 def load_data(kind):
+    raw = os.path.join(ROOT, "data", "MNIST", "raw")
+    pliki = ["train-images-idx3-ubyte.gz", "train-labels-idx1-ubyte.gz",
+             "t10k-images-idx3-ubyte.gz", "t10k-labels-idx1-ubyte.gz"]
+    if kind in ("auto", "torchvision") and all(os.path.exists(os.path.join(raw, f)) for f in pliki):
+        from snn.data import _read_idx           # pobrane wcześniej pliki: bez torchvision
+        xtr, ytr, xte, yte = (_read_idx(os.path.join(raw, f)) for f in pliki)
+        return xtr, ytr.astype(np.int64), xte, yte.astype(np.int64), f"MNIST ({len(xtr)}/{len(xte)})"
     if kind in ("auto", "torchvision"):
         try:
             from torchvision import datasets
@@ -73,6 +82,19 @@ def quantize(W, thr=1.0, w_bits=8):
     return np.clip(np.round(W * s), -qmax, qmax).astype(np.int8), int(round(thr * s)), s
 
 
+def zapisz(net, a, beta, float_acc, dname, plik):
+    """Kwantyzacja do int8 i zapis wag w formacie dla sprzętu. Zwraca progi (TH1, TH2)."""
+    W1 = net.fc1.weight.detach().numpy().T      # [784, H]
+    W2 = net.fc2.weight.detach().numpy().T      # [H, 10]
+    W1q, TH1, s1 = quantize(W1)
+    W2q, TH2, s2 = quantize(W2)
+    meta = dict(hidden=a.hidden, steps=a.steps, leak_mode="shift", leak_k=a.leak_k,
+                beta=beta, beta_q=int(round(beta * 256)), qbits=8, v_bits=16,
+                scale1=s1, scale2=s2, float_acc=float(float_acc), data=dname)
+    np.savez(plik, W1=W1q, W2=W2q, TH1=TH1, TH2=TH2, meta=np.array(meta, dtype=object))
+    return TH1, TH2
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="auto", choices=["auto", "torchvision", "npz"])
@@ -84,8 +106,14 @@ def main():
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--n-eval", type=int, default=0, help="obrazy do oceny modelu int, 0 = cały zbiór testowy")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--out-dir", default=os.path.join(ROOT, "weights"),
+                    help="gdzie zapisać wagi (domyślnie weights/)")
+    ap.add_argument("--eval-each", action="store_true",
+                    help="po każdej epoce: wagi int8 epokaN.npz + dokładność int8 -> epoki.md")
     a = ap.parse_args()
 
+    wiersze = []
+    os.makedirs(a.out_dir, exist_ok=True)
     torch.manual_seed(a.seed)
     np.random.seed(a.seed)
     xtr, ytr, xte, yte, dname = load_data(a.data)
@@ -119,19 +147,32 @@ def main():
                 correct += (c.numpy() == yte[b:b + 500]).sum()
         print(f"epoka {ep + 1}: strata {tot / len(Xtr):.4f}, dokładność float {correct / len(xte):.4f} "
               f"({time.time() - t0:.0f} s)")
+        if a.eval_each:
+            plik = os.path.join(a.out_dir, f"epoka{ep + 1}.npz")
+            zapisz(net, a, beta, correct / len(xte), dname, plik)
+            acc, evi, evh = evaluate(NetQ.load(plik), xte, yte, a.steps, seed0=1_000_000)
+            wiersze.append((ep + 1, tot / len(Xtr), correct / len(xte), acc, evi / a.steps,
+                            evh / a.steps, time.time() - t0))
+            print(f"   int8: {acc:.4f}")
     float_acc = correct / len(xte)
+    if a.eval_each:
+        with open(os.path.join(a.out_dir, "epoki.md"), "w", encoding="utf-8") as f:
+            f.write(f"# Porównanie liczby epok ({dname}, ukryte={a.hidden}, T={a.steps}, "
+                    f"beta={beta}, seed={a.seed})\n\n")
+            f.write("Dokładność na pełnym zbiorze testowym. int8 = model bit w bit jak sprzęt "
+                    "(wariant V3, kodowanie jak w sweep.py).\n\n")
+            f.write("| Epoki | Strata | Dokładność float | Dokładność int8 | Impulsy wej./krok "
+                    "| Impulsy ukryte/krok | Czas epoki [s] |\n|---|---|---|---|---|---|---|\n")
+            pl = lambda x, n: f"{x:.{n}f}".replace(".", ",")  # noqa: E731
+            for e, l, fa, ia, ei, eh, dt in wiersze:
+                f.write(f"| {e} | {pl(l, 4)} | {pl(fa * 100, 2)}% | {pl(ia * 100, 2)}% | {ei:.0f} "
+                        f"| {pl(eh, 1)} | {dt:.0f} |\n")
+        print("zapisano", os.path.join(a.out_dir, "epoki.md"))
+        return
 
-    W1 = net.fc1.weight.detach().numpy().T      # [784, H]
-    W2 = net.fc2.weight.detach().numpy().T      # [H, 10]
-    W1q, TH1, s1 = quantize(W1)
-    W2q, TH2, s2 = quantize(W2)
-    meta = dict(hidden=a.hidden, steps=a.steps, leak_mode="shift", leak_k=a.leak_k,
-                beta=beta, beta_q=int(round(beta * 256)), qbits=8, v_bits=16,
-                scale1=s1, scale2=s2, float_acc=float(float_acc), data=dname)
-    os.makedirs(os.path.join(ROOT, "weights"), exist_ok=True)
-    out = os.path.join(ROOT, "weights", "snn_q.npz")
-    np.savez(out, W1=W1q, W2=W2q, TH1=TH1, TH2=TH2, meta=np.array(meta, dtype=object))
-    torch.save(net.state_dict(), os.path.join(ROOT, "weights", "snn_float.pt"))
+    out = os.path.join(a.out_dir, "snn_q.npz")
+    TH1, TH2 = zapisz(net, a, beta, float_acc, dname, out)
+    torch.save(net.state_dict(), os.path.join(a.out_dir, "snn_float.pt"))
     print(f"zapisano {out}: TH1={TH1}, TH2={TH2}")
 
     q = NetQ.load(out)

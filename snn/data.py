@@ -13,7 +13,24 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def _read_idx(path):
+    import gzip
+    with gzip.open(path, "rb") as f:
+        raw = f.read()
+    magic = int.from_bytes(raw[:4], "big")
+    if magic == 2051:                                   # obrazy
+        n = int.from_bytes(raw[4:8], "big")
+        return np.frombuffer(raw, np.uint8, offset=16).reshape(n, 784)
+    return np.frombuffer(raw, np.uint8, offset=8)       # etykiety
+
+
 def load_test(source="auto"):
+    raw = os.path.join(ROOT, "data", "MNIST", "raw")
+    img, lab = os.path.join(raw, "t10k-images-idx3-ubyte.gz"), os.path.join(raw, "t10k-labels-idx1-ubyte.gz")
+    if source in ("auto", "torchvision") and os.path.exists(img) and os.path.exists(lab):
+        # pliki pobrane wcześniej przez torchvision: czytamy je bezpośrednio (bez torchvision)
+        X, Y = _read_idx(img), _read_idx(lab).astype(np.int64)
+        return X, Y, f"MNIST test ({len(X)})"
     if source in ("auto", "torchvision"):
         try:
             from torchvision import datasets

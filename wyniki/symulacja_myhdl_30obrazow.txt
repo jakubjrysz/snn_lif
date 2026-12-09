@@ -1,0 +1,6 @@
+zbiór: MNIST test (10000), obrazy 0..29
+konfiguracja: P1=8, P2=10, IW=32, event=True, leak=shift, T=25
+zgodność bit w bit: 30/30; model taktów zgodny: 30/30
+dokładność: sprzęt 29/30, model int 29/30
+takty obliczeń na obraz: śr. 41084 (min 18680, max 86121)
+czas symulacji: 338.5 s
